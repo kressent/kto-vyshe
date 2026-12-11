@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#2a1b6b">
+<title>Кто выше?</title>
+<meta name="claude:search" content="Пробная браузерная мини-игра «Кто выше?»: игрок выбирает команду «Пацаны» или «Девчонки» и лезет вверх по ступенчатой пирамиде, уворачиваясь от соперников и сбивая их толчком. Аркада с подъёмом вверх, тремя жизнями и карточкой результата, управление касаниями или стрелками.">
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1b6b; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .screen { position: fixed; inset: 0; display: none; overflow-y: auto; touch-action: pan-y;
+    background: radial-gradient(120% 80% at 50% 0%, rgba(106,92,255,.92), rgba(30,18,80,.96)); }
+  .screen.on { display: flex; }
+  .box { margin: auto; padding: 22px 18px 28px; width: 100%; max-width: 420px; box-sizing: border-box; text-align: center; }
+  h1 { font-size: 46px; line-height: 1; margin: 6px 0 4px; letter-spacing: 1px; font-weight: 900;
+    text-shadow: 0 4px 0 #1b0f4d, 0 0 24px rgba(255,210,122,.5); color: #ffd27a; }
+  .sub { font-size: 17px; opacity: .92; margin: 0 0 18px; }
+  .teams { display: flex; gap: 12px; }
+  .team { flex: 1; border: 0; border-radius: 22px; padding: 14px 8px 12px; color: #fff; cursor: pointer;
+    font: inherit; box-shadow: 0 6px 0 rgba(0,0,0,.28); transition: transform .08s; }
+  .team:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.28); }
+  .team.boys { background: linear-gradient(180deg, #4b8dff, #1f5fe0); }
+  .team.girls { background: linear-gradient(180deg, #ff6fb3, #e23685); }
+  .team canvas { width: 96px; height: 96px; display: block; margin: 0 auto 4px; }
+  .team b { display: block; font-size: 22px; }
+  .team small { display: block; font-size: 13px; opacity: .9; margin-top: 4px; }
+  .team.sel { outline: 4px solid #ffd27a; outline-offset: 3px; }
+  .vs { margin: 16px 0 6px; font-size: 14px; opacity: .9; }
+  .bar { height: 14px; border-radius: 8px; overflow: hidden; display: flex; background: #000; margin: 6px 0 4px; }
+  .bar i { display: block; height: 100%; }
+  .bar .b { background: #2f7bff; } .bar .g { background: #ff4fa0; }
+  .barlbl { display: flex; justify-content: space-between; font-size: 13px; opacity: .9; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 16px; padding: 15px 12px; margin: 10px 0 0;
+    font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; color: #2a1b6b; background: #ffd27a;
+    box-shadow: 0 5px 0 #c98635; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #c98635; }
+  .btn.sec { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; font-size: 16px; font-weight: 700; padding: 12px; }
+  .row { display: flex; gap: 10px; } .row .btn { flex: 1; }
+  .how { font-size: 18px; line-height: 1.45; margin: 10px 0 18px; background: rgba(0,0,0,.22); border-radius: 16px; padding: 14px; text-align: left; }
+  .big { font-size: 26px; font-weight: 900; margin: 4px 0; }
+  .num { color: #ffd27a; }
+  .note { font-size: 12px; opacity: .7; margin-top: 14px; }
+  #card { width: 100%; max-width: 300px; border-radius: 16px; display: block; margin: 12px auto 4px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #111; color: #fff;
+    padding: 10px 16px; border-radius: 12px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  #toast.on { opacity: .95; }
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; z-index: 10; }
+  #modal.on { display: flex; }
+  #modal .box { background: #3a2a8c; border-radius: 20px; max-width: 360px; margin: auto; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- Экран 1: выбор команды -->
+<div class="screen on" id="scrTeam"><div class="box">
+  <h1>КТО ВЫШЕ?</h1>
+  <p class="sub">Пацаны против девчонок. Чья команда сегодня залезет выше?</p>
+  <div class="teams">
+    <button class="team boys" data-team="boys"><canvas width="192" height="192"></canvas><b>Пацаны</b><small id="tBoys"></small></button>
+    <button class="team girls" data-team="girls"><canvas width="192" height="192"></canvas><b>Девчонки</b><small id="tGirls"></small></button>
+  </div>
+  <div class="vs">Счёт за сегодня</div>
+  <div class="bar"><i class="b" id="barB0"></i><i class="g" id="barG0"></i></div>
+  <div class="barlbl"><span>Пацаны</span><span>Девчонки</span></div>
+  <p class="note">Счёт команд пока тестовый: считается только на этом устройстве.</p>
+</div></div>
+
+<!-- Экран 2: как играть (2 строки) -->
+<div class="screen" id="scrHow"><div class="box">
+  <h1 style="font-size:34px">Как играть</h1>
+  <div class="how" id="howText"></div>
+  <button class="btn" id="goBtn">Погнали!</button>
+  <button class="btn sec" id="backTeam">Сменить команду</button>
+</div></div>
+
+<!-- Экран 3: результат -->
+<div class="screen" id="scrOver"><div class="box">
+  <div class="big" id="rFloors"></div>
+  <div id="rBest" style="opacity:.9"></div>
+  <div class="big" style="font-size:19px;margin-top:10px" id="rTeam"></div>
+  <div class="bar"><i class="b" id="barB1"></i><i class="g" id="barG1"></i></div>
+  <div class="barlbl"><span id="lB"></span><span id="lG"></span></div>
+  <img id="card" alt="Карточка результата">
+  <div class="row">
+    <button class="btn sec" id="copyBtn">Скопировать текст</button>
+    <button class="btn sec" id="saveBtn">Сохранить картинку</button>
+  </div>
+  <button class="btn sec" id="inviteBtn">Позвать друга в команду</button>
+  <button class="btn" id="againBtn">Ещё раз</button>
+  <button class="btn sec" id="teamBtn">Сменить команду</button>
+  <p class="note">Счёт команд пока тестовый: считается только на этом устройстве.</p>
+</div></div>
+
+<div id="modal"><div class="box">
+  <div class="big" style="font-size:22px">Позвать друга</div>
+  <p style="font-size:16px;line-height:1.45">Друг пришёл по твоей ссылке и вступил в команду — тебе разовый <b>щит</b>: <b>+1 жизнь</b> на следующий забег.</p>
+  <p style="font-size:14px;opacity:.8">Это пробная версия: приглашение пока никуда не отправляется. Заработает, когда игра выйдет во ВКонтакте.</p>
+  <button class="btn" id="modalOk">Понятно</button>
+</div></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================================
+   «Кто выше?» — пробная мини-игра (прототип, 12.12.2026).
+   Чистый HTML5 Canvas, без библиотек, без сети, без сбора данных.
+   Сохраняется только локально (localStorage): команда, рекорд, тестовый счёт дня.
+   ========================================================================= */
+
+const LANES = 5;
+const CFG = { lives: 3, fallFloors: 3, pushCd: 2.5, invuln: 1.6, pushRangeUp: 2 };
+const TEAMS = {
+  boys:  { name: 'Пацаны',   main: '#2f7bff', dark: '#1340a0', light: '#9cc3ff', sq: '🟦', who: 'Пацанов' },
+  girls: { name: 'Девчонки', main: '#ff4fa0', dark: '#a3165c', light: '#ffb3d6', sq: '🟪', who: 'Девчонок' },
+};
+const FLOORS_PER_STEP = 25; // карточка и текст «поделиться»: 1 квадратик = 25 этажей
+const other = t => t === 'boys' ? 'girls' : 'boys';
+const TIER_COLORS = [ // по 10 этажей: верх ступени, лицо, шов
+  ['#ffd27a', '#e9a64b', '#c98635'], ['#ffb99a', '#ef8f6a', '#c96a4b'], ['#c9eba1', '#8fc466', '#6a9c45'],
+  ['#a9d8ff', '#6fb1ea', '#4b87c4'], ['#e3c6ff', '#b48ae8', '#8b64c4'], ['#fff09a', '#f2cf4a', '#c9a72a'],
+];
+
+/* ---------- хранилище (с защитой: в приватном режиме localStorage может падать) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('kv_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('kv_' + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+/* ---------- утилиты ---------- */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rnd = Math.random;
+const pad = n => String(n).padStart(2, '0');
+function plural(n, f) { const a = Math.abs(n) % 100, b = a % 10; if (a > 10 && a < 20) return f[2]; if (b > 1 && b < 5) return f[1]; if (b === 1) return f[0]; return f[2]; }
+const floorsWord = n => plural(n, ['этаж', 'этажа', 'этажей']);
+const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) { const A = hexToRgb(a), B = hexToRgb(b); return 'rgb(' + A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',') + ')'; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function dayKey(d = new Date()) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+/* =========================================================================
+   СЧЁТ КОМАНД — ЛОКАЛЬНЫЙ МАКЕТ.
+   Сейчас: «база дня» из сид-числа по дате (у всех на этой версии одинаковая,
+   растёт в течение дня) + этажи, набранные на ЭТОМ устройстве (localStorage).
+   Настоящий общий счёт команд будет на сервере / в хранилище платформы (VK),
+   без своей базы игроков и без персональных данных.
+   ========================================================================= */
+const TeamScore = {
+  local() { return store.get('day_' + dayKey(), { boys: 0, girls: 0 }); },
+  add(team, floors) { const l = this.local(); l[team] += floors; store.set('day_' + dayKey(), l); },
+  totals() {
+    const r = mulberry32(hashStr('kto-vyshe-' + dayKey()));
+    const now = new Date(); const frac = (now.getHours() * 60 + now.getMinutes()) / 1440;
+    const grow = 0.12 + 0.88 * frac;
+    const l = this.local();
+    return {
+      boys: Math.round((3500 + r() * 3000) * grow) + l.boys,
+      girls: Math.round((3500 + r() * 3000) * grow) + l.girls,
+    };
+  },
+};
+
+/* ---------- canvas ---------- */
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, laneW = 60, floorH = 70, laneX0 = 0, baseY = 0, figS = 50, btn = { x: 0, y: 0, r: 40 }, pauseBtn = { x: 0, y: 0, r: 22 };
+const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const colW = Math.min(W, H * 0.62, 560);
+  laneW = colW / (LANES + 1.5);
+  floorH = clamp(H / 10.5, 52, 84);
+  laneX0 = (W - laneW * LANES) / 2;
+  baseY = H * 0.68;
+  figS = Math.min(laneW * 0.85, floorH * 0.95);
+  btn = { x: W / 2, y: H - Math.max(58, H * 0.085), r: clamp(W * 0.11, 34, 46) };
+  pauseBtn = { x: W - 30, y: 30, r: 22 };
+}
+window.addEventListener('resize', resize);
+resize();
+
+const laneX = l => laneX0 + laneW * (l + 0.5);
+
+/* ---------- состояние ---------- */
+let mode = 'menu'; // menu | play | pause | dying | over
+let team = store.get('team', null);
+let G = null;
+
+function newRun() {
+  G = {
+    t: 0, floor: 0, lane: 2, best: 0, lives: CFG.lives, knocked: 0, falls: 0,
+    enemies: [], parts: [], popups: [], rings: [],
+    spawnT: 1.2, pushCd: 0, inv: 0, shake: 0, dieT: 0,
+    vx: 2, vy: 0, jumpA: 0, cam: 0, fallSpin: 0,
+    prevBest: store.get('best', 0),
+  };
+}
+
+/* Сложность: первые ~30 секунд спокойно, потом растёт от времени и высоты. */
+function difficulty() {
+  const d = Math.max(0, G.t - 30) / 90 + G.best / 450;
+  return clamp(G.t < 30 ? Math.min(d, 0.12) : d, 0, 1);
+}
+
+/* ---------- игровые действия ---------- */
+function enemyAt(lane, floor) { return G.enemies.find(e => e.lane === lane && e.floor === floor && !e.dead); }
+
+function tryHit() {
+  if (G.inv > 0 || mode !== 'play') return;
+  const e = enemyAt(G.lane, G.floor);
+  if (!e) return;
+  // столкновение: игрок падает на несколько этажей
+  G.lives--; G.falls++;
+  knock(e, true);
+  const from = G.floor;
+  G.floor = Math.max(0, G.floor - CFG.fallFloors);
+  G.inv = CFG.invuln; G.shake = 0.35; G.fallSpin = 1;
+  G.popups.push({ x: G.lane, f: from, text: from - G.floor > 0 ? '−' + (from - G.floor) + ' эт.' : 'Ой!', t: 0, col: '#ff5a5a' });
+  try { navigator.vibrate && navigator.vibrate(90); } catch (err) {}
+  if (G.lives <= 0) { mode = 'dying'; G.dieT = 1.1; }
+}
+
+function move(dx) {
+  if (mode !== 'play') return;
+  const nl = clamp(G.lane + dx, 0, LANES - 1);
+  if (nl === G.lane) return;
+  G.lane = nl; tryHit();
+}
+function jump() {
+  if (mode !== 'play') return;
+  G.floor++; G.jumpA = 1;
+  if (G.floor > G.best) G.best = G.floor;
+  tryHit();
+}
+function push() {
+  if (mode !== 'play' || G.pushCd > 0) return;
+  G.pushCd = CFG.pushCd;
+  G.rings.push({ x: G.lane, f: G.floor, t: 0 });
+  let n = 0;
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    if (e.floor >= G.floor && e.floor <= G.floor + CFG.pushRangeUp && Math.abs(e.lane - G.lane) <= 1) { knock(e, false); n++; }
+  }
+  if (n) { G.knocked += n; G.popups.push({ x: G.lane, f: G.floor + 1, text: n > 1 ? 'Сбил ×' + n + '!' : 'Сбил!', t: 0, col: '#ffd27a' }); }
+}
+function knock(e, byHit) {
+  e.dead = true;
+  const dir = byHit ? (rnd() < 0.5 ? -1 : 1) : (e.lane === G.lane ? (rnd() < 0.5 ? -1 : 1) : Math.sign(e.lane - G.lane));
+  G.parts.push({ x: e.lane, y: e.floor, vx: dir * (3 + rnd() * 2), vy: 4 + rnd() * 2, rot: 0, vr: dir * (8 + rnd() * 6), t: 0 });
+}
+
+function spawn(d) {
+  const above = Math.ceil(baseY / floorH) + 1;
+  const f = G.floor + above + Math.floor(rnd() * 2);
+  let lane;
+  if (rnd() < lerp(0.25, 0.5, d)) lane = clamp(G.lane + Math.round(rnd() * 2 - 1), 0, LANES - 1); // целится в игрока
+  else lane = Math.floor(rnd() * LANES);
+  if (enemyAt(lane, f)) return;
+  const hop = lerp(0.56, 0.24, d) * (0.85 + rnd() * 0.3);
+  G.enemies.push({ lane, floor: f, fromLane: lane, fromFloor: f + 1, a: 1, hop, hopT: hop, zig: rnd() < lerp(0.04, 0.5, d), dead: false });
+}
+
+/* ---------- цикл ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (G && (mode === 'play' || mode === 'dying')) update(dt);
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+
+function update(dt) {
+  G.t += dt;
+  const d = difficulty();
+  if (mode === 'play') {
+    G.pushCd = Math.max(0, G.pushCd - dt);
+    G.inv = Math.max(0, G.inv - dt);
+    // появление соперников
+    G.spawnT -= dt;
+    if (G.spawnT <= 0) {
+      spawn(d);
+      if (rnd() < lerp(0, 0.35, d)) spawn(d);
+      G.spawnT = lerp(1.25, 0.3, d) * (0.7 + rnd() * 0.6);
+    }
+    // соперники скатываются по ступеням
+    for (const e of G.enemies) {
+      if (e.dead) continue;
+      e.a = Math.min(1, e.a + dt / Math.min(0.16, e.hop * 0.7));
+      e.hopT -= dt;
+      if (e.hopT <= 0) {
+        e.hopT += e.hop;
+        e.fromLane = e.lane; e.fromFloor = e.floor; e.a = 0;
+        e.floor--;
+        if (e.zig && rnd() < 0.45) e.lane = clamp(e.lane + (rnd() < 0.5 ? -1 : 1), 0, LANES - 1);
+      }
+    }
+    tryHit();
+  } else if (mode === 'dying') {
+    G.dieT -= dt;
+    if (G.dieT <= 0) endRun();
+  }
+  G.enemies = G.enemies.filter(e => !e.dead && e.floor > G.floor - 10);
+  // разлетающиеся сбитые фигурки (координаты в «полосах» и «этажах»)
+  for (const p of G.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 18 * dt; p.rot += p.vr * dt; }
+  G.parts = G.parts.filter(p => p.t < 1.6);
+  for (const p of G.popups) p.t += dt; G.popups = G.popups.filter(p => p.t < 1.1);
+  for (const r of G.rings) r.t += dt; G.rings = G.rings.filter(r => r.t < 0.45);
+  // плавная анимация игрока и камеры
+  G.vx += (G.lane - G.vx) * Math.min(1, dt * 22);
+  const k = G.vy > G.floor + 0.01 ? 9 : 20;
+  G.vy += (G.floor - G.vy) * Math.min(1, dt * k);
+  G.jumpA = Math.max(0, G.jumpA - dt * 7);
+  G.fallSpin = Math.max(0, G.fallSpin - dt * 1.6);
+  G.cam += (G.vy - G.cam) * Math.min(1, dt * 6);
+  G.shake = Math.max(0, G.shake - dt);
+}
+
+/* ---------- рисование ---------- */
+const yOf = f => baseY - (f - (G ? G.cam : 0)) * floorH;
+
+function skyColors(alt) {
+  const P = [[0, '#6a5cff', '#ffb26b'], [60, '#4b2fd0', '#ff7fa8'], [140, '#24186b', '#9a4fd6'], [240, '#0b0f3a', '#3a2a8c']];
+  for (let i = 0; i < P.length - 1; i++) {
+    if (alt <= P[i + 1][0]) { const t = (alt - P[i][0]) / (P[i + 1][0] - P[i][0]); return [mix(P[i][1], P[i + 1][1], t), mix(P[i][2], P[i + 1][2], t)]; }
+  }
+  return [P[P.length - 1][1], P[P.length - 1][2]];
+}
+
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+function drawBackground() {
+  const alt = G ? G.cam : 0;
+  const [top, bot] = skyColors(Math.max(0, alt));
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(1, bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // звёзды выше 100 этажа
+  const sa = clamp((alt - 90) / 80, 0, 1);
+  if (sa > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.8 * sa) + ')';
+    for (let i = 0; i < 60; i++) { const r = mulberry32(i * 77 + 3); const x = r() * W; const y = ((r() * H * 2 + alt * floorH * 0.15) % (H * 1.2)) - H * 0.1; ctx.fillRect(x, y, 2, 2); }
+  }
+  // облака с параллаксом
+  const par = alt * floorH * 0.35;
+  for (let i = -2; i < 400; i++) {
+    const wy = i * 260; const sy = baseY - (wy - par);
+    if (sy < -80) continue; if (sy > H + 80) { if (wy > par + H) break; continue; }
+    const r = mulberry32(i * 131 + 7); const x = r() * W; const s = 30 + r() * 40;
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.18 + r() * 0.15) * (1 - sa * 0.7) + ')';
+    ctx.beginPath(); ctx.ellipse(x, sy, s * 1.6, s * 0.55, 0, 0, 7); ctx.ellipse(x + s * 0.8, sy - s * 0.3, s, s * 0.6, 0, 0, 7); ctx.ellipse(x - s * 0.7, sy - s * 0.15, s * 0.8, s * 0.45, 0, 0, 7); ctx.fill();
+  }
+  // дальние пирамиды-силуэты
+  const hz = H * 0.92 + alt * floorH * 0.12;
+  if (hz < H + 200) {
+    ctx.fillStyle = 'rgba(40,20,90,.35)';
+    for (const [cx, w, h] of [[0.12, 0.5, 0.3], [0.88, 0.6, 0.36], [0.5, 0.4, 0.18]]) {
+      ctx.beginPath(); ctx.moveTo(W * cx - W * w / 2, hz); ctx.lineTo(W * cx, hz - H * h); ctx.lineTo(W * cx + W * w / 2, hz); ctx.fill();
+    }
+  }
+}
+
+function drawPyramid() {
+  const fTop = Math.ceil(G.cam + baseY / floorH) + 1;
+  const fBot = Math.floor(G.cam - (H - baseY) / floorH) - 1;
+  // земля
+  const g0 = yOf(0) + floorH;
+  if (g0 < H) { ctx.fillStyle = '#4c9a5a'; ctx.fillRect(0, g0, W, H - g0); ctx.fillStyle = '#3d7f49'; ctx.fillRect(0, g0, W, 6); }
+  for (let f = fTop; f >= Math.max(0, fBot); f--) {
+    const tier = Math.floor(f / 10), inT = f % 10;
+    const [cTop, cFace, cSeam] = TIER_COLORS[tier % TIER_COLORS.length];
+    const ext = laneW * (0.08 + 0.075 * (9 - inT));
+    const x1 = laneX0 - ext, x2 = laneX0 + laneW * LANES + ext;
+    const y = yOf(f);
+    const tread = floorH * 0.2;
+    // лицо ступени
+    ctx.fillStyle = cFace; ctx.fillRect(x1, y, x2 - x1, floorH);
+    // кирпичные швы
+    ctx.strokeStyle = cSeam; ctx.lineWidth = 2;
+    ctx.beginPath();
+    const off = (f % 2) * laneW * 0.5;
+    for (let x = laneX0 - laneW + off; x < x2; x += laneW) { if (x > x1 + 4) { ctx.moveTo(x, y + tread); ctx.lineTo(x, y + floorH); } }
+    ctx.moveTo(x1, y + floorH - 1); ctx.lineTo(x2, y + floorH - 1);
+    ctx.stroke();
+    // верх ступени
+    ctx.fillStyle = cTop; ctx.fillRect(x1, y, x2 - x1, tread);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x1, y, x2 - x1, 3);
+    // номер каждые 10 этажей
+    if (inT === 0 && f > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(x1 + 6, y + tread + 4, 44, floorH - tread - 10, 8); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '800 ' + Math.round(floorH * 0.32) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(f, x1 + 28, y + tread + (floorH - tread) / 2);
+    }
+  }
+  // линия рекорда
+  if (G.prevBest > 0) {
+    const y = yOf(G.prevBest);
+    if (y > -10 && y < H) {
+      ctx.setLineDash([10, 8]); ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffd27a'; ctx.font = '800 14px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+      ctx.fillText('рекорд ' + G.prevBest, W - 10, y - 4);
+    }
+  }
+}
+
+/* Фигурка: простая геометрия, два цвета команд. */
+function drawFigure(c, x, y, s, tm, o = {}) {
+  const T = TEAMS[tm];
+  c.save(); c.translate(x, y);
+  if (o.alpha !== undefined) c.globalAlpha = o.alpha;
+  if (o.rot) { c.translate(0, -s * 0.45); c.rotate(o.rot); c.translate(0, s * 0.45); }
+  if (o.sq) c.scale(1 + o.sq * 0.15, 1 - o.sq * 0.15);
+  // тень
+  if (!o.rot) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(0, 0, s * 0.3, s * 0.06, 0, 0, 7); c.fill(); }
+  // ноги
+  c.fillStyle = T.dark;
+  c.fillRect(-s * 0.17, -s * 0.24, s * 0.12, s * 0.24); c.fillRect(s * 0.05, -s * 0.24, s * 0.12, s * 0.24);
+  // тело
+  c.fillStyle = T.main;
+  if (tm === 'girls') { c.beginPath(); c.moveTo(-s * 0.18, -s * 0.6); c.lineTo(s * 0.18, -s * 0.6); c.lineTo(s * 0.3, -s * 0.2); c.lineTo(-s * 0.3, -s * 0.2); c.closePath(); c.fill(); }
+  else { c.beginPath(); c.roundRect ? c.roundRect(-s * 0.24, -s * 0.62, s * 0.48, s * 0.42, s * 0.12) : c.rect(-s * 0.24, -s * 0.62, s * 0.48, s * 0.42); c.fill(); }
+  // руки
+  c.strokeStyle = T.main; c.lineWidth = s * 0.09; c.lineCap = 'round';
+  const arm = o.armUp ? -1 : 1;
+  c.beginPath(); c.moveTo(-s * 0.2, -s * 0.52); c.lineTo(-s * 0.36, -s * (0.52 - 0.18 * arm)); c.moveTo(s * 0.2, -s * 0.52); c.lineTo(s * 0.36, -s * (0.52 - 0.18 * arm)); c.stroke();
+  // голова
+  const hy = -s * 0.8, hr = s * 0.2;
+  if (tm === 'girls') { c.fillStyle = T.dark; c.beginPath(); c.arc(-hr * 1.05, hy + hr * 0.1, hr * 0.45, 0, 7); c.arc(hr * 1.05, hy + hr * 0.1, hr * 0.45, 0, 7); c.fill(); }
+  c.fillStyle = '#ffe1c2'; c.beginPath(); c.arc(0, hy, hr, 0, 7); c.fill();
+  if (tm === 'girls') { c.fillStyle = T.dark; c.beginPath(); c.arc(0, hy, hr * 1.02, Math.PI * 1.05, Math.PI * 1.95); c.fill(); }
+  else { c.fillStyle = T.dark; c.beginPath(); c.arc(0, hy - hr * 0.1, hr * 1.02, Math.PI, 0); c.fill(); c.fillRect(0, hy - hr * 0.2, hr * 1.5, hr * 0.28); }
+  // глаза
+  c.fillStyle = '#222';
+  c.beginPath(); c.arc(-hr * 0.38, hy + hr * 0.15, hr * 0.13, 0, 7); c.arc(hr * 0.38, hy + hr * 0.15, hr * 0.13, 0, 7); c.fill();
+  if (o.enemy) { c.strokeStyle = '#222'; c.lineWidth = Math.max(1.5, s * 0.03); c.beginPath(); c.moveTo(-hr * 0.6, hy - hr * 0.15); c.lineTo(-hr * 0.15, hy); c.moveTo(hr * 0.6, hy - hr * 0.15); c.lineTo(hr * 0.15, hy); c.stroke(); }
+  else { c.strokeStyle = '#222'; c.lineWidth = Math.max(1.5, s * 0.03); c.beginPath(); c.arc(0, hy + hr * 0.35, hr * 0.3, 0.2, Math.PI - 0.2); c.stroke(); }
+  c.restore();
+}
+
+function drawHeart(x, y, s, full) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 20, s / 20);
+  ctx.beginPath(); ctx.moveTo(0, 6); ctx.bezierCurveTo(-12, -4, -6, -14, 0, -7); ctx.bezierCurveTo(6, -14, 12, -4, 0, 6);
+  ctx.fillStyle = full ? '#ff4d6d' : 'rgba(255,255,255,.25)'; ctx.fill();
+  ctx.restore();
+}
+
+function draw(dt) {
+  ctx.save();
+  if (G && G.shake > 0) ctx.translate((rnd() - 0.5) * 12 * G.shake, (rnd() - 0.5) * 12 * G.shake);
+  drawBackground();
+  if (!G) { ctx.restore(); return; }
+  drawPyramid();
+  const opp = other(team);
+  // соперники
+  for (const e of G.enemies) {
+    const t = e.a < 1 ? (1 - Math.pow(1 - e.a, 2)) : 1;
+    const lx = lerp(e.fromLane, e.lane, t), lf = lerp(e.fromFloor, e.floor, t);
+    const x = laneX(lx), y = yOf(lf) - Math.sin(t * Math.PI) * floorH * 0.25;
+    if (y < -figS || y > H + figS) continue;
+    drawFigure(ctx, x, y, figS * 0.9, opp, { enemy: true, rot: e.a < 1 ? (1 - t) * 1.2 * (e.lane >= e.fromLane ? 1 : -1) : 0 });
+  }
+  // сбитые
+  for (const p of G.parts) drawFigure(ctx, laneX(p.x), yOf(p.y), figS * 0.9, opp, { enemy: true, rot: p.rot, alpha: clamp(1.4 - p.t, 0, 1) });
+  // кольца толчка
+  for (const r of G.rings) {
+    ctx.strokeStyle = 'rgba(255,255,255,' + (1 - r.t / 0.45) + ')'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(laneX(r.x), yOf(r.f) - figS * 0.5, laneW * (0.4 + r.t * 4), 0, 7); ctx.stroke();
+  }
+  // игрок
+  const px = laneX(G.vx), py = yOf(G.vy) - Math.sin(G.jumpA * Math.PI) * floorH * 0.22;
+  const blink = G.inv > 0 && Math.floor(G.inv * 10) % 2 === 0;
+  ctx.save(); ctx.shadowColor = '#fff'; ctx.shadowBlur = 14;
+  drawFigure(ctx, px, py, figS, team, { alpha: blink ? 0.35 : 1, rot: G.fallSpin * Math.PI * 2, armUp: G.jumpA > 0 });
+  ctx.restore();
+  if (G.t < 4) { ctx.fillStyle = '#fff'; ctx.font = '800 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('ТЫ', px, py - figS * 1.08); }
+  // всплывающие надписи
+  for (const p of G.popups) {
+    ctx.globalAlpha = clamp(1.3 - p.t, 0, 1);
+    ctx.fillStyle = p.col; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 4;
+    ctx.font = '900 22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const y = yOf(p.f) - figS * 1.3 - p.t * 40;
+    ctx.strokeText(p.text, laneX(p.x), y); ctx.fillText(p.text, laneX(p.x), y);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  drawHud();
+}
+
+function drawHud() {
+  // жизни
+  for (let i = 0; i < Math.max(CFG.lives, G.lives); i++) drawHeart(26 + i * 30, 30, 26, i < G.lives);
+  // этаж
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.font = '900 44px system-ui, sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,10,60,.55)';
+  ctx.strokeText(G.best, W / 2, 10); ctx.fillStyle = '#fff'; ctx.fillText(G.best, W / 2, 10);
+  ctx.font = '700 13px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.fillText(floorsWord(G.best) + ' · ' + TEAMS[team].name, W / 2, 58);
+  // пауза
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(pauseBtn.x, pauseBtn.y, pauseBtn.r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(pauseBtn.x - 7, pauseBtn.y - 8, 5, 16); ctx.fillRect(pauseBtn.x + 2, pauseBtn.y - 8, 5, 16);
+  // кнопка толчка
+  const ready = G.pushCd <= 0;
+  ctx.fillStyle = ready ? TEAMS[team].main : 'rgba(60,60,80,.75)';
+  ctx.beginPath(); ctx.arc(btn.x, btn.y, btn.r, 0, 7); ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = ready ? '#fff' : 'rgba(255,255,255,.35)'; ctx.stroke();
+  if (!ready) { ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(btn.x, btn.y, btn.r - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - G.pushCd / CFG.pushCd)); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 ' + Math.round(btn.r * 0.36) + 'px system-ui, sans-serif';
+  ctx.fillText('ТОЛЧОК', btn.x, btn.y - (coarse ? 0 : 6));
+  if (!coarse) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText('пробел', btn.x, btn.y + 12); }
+  // подсказки первых секунд
+  if (G.t < 5 && mode === 'play') {
+    ctx.globalAlpha = clamp(5 - G.t, 0, 1) * 0.9;
+    ctx.fillStyle = '#fff'; ctx.font = '800 18px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    const y = btn.y - btn.r - 34;
+    if (coarse) {
+      ctx.textAlign = 'left'; ctx.fillText('← тап', 14, y);
+      ctx.textAlign = 'right'; ctx.fillText('тап →', W - 14, y);
+      ctx.textAlign = 'center'; ctx.fillText('↑ тап или свайп вверх', W / 2, y - 26);
+    } else {
+      ctx.textAlign = 'center'; ctx.fillText('← → шаг   ↑ прыжок   пробел — толчок', W / 2, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (mode === 'pause') {
+    ctx.fillStyle = 'rgba(20,10,60,.6)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 34px system-ui, sans-serif'; ctx.fillText('Пауза', W / 2, H / 2 - 20);
+    ctx.font = '600 17px system-ui, sans-serif'; ctx.fillText(coarse ? 'Тапни, чтобы продолжить' : 'Нажми любую клавишу', W / 2, H / 2 + 20);
+  }
+}
+
+/* ---------- управление ---------- */
+const ptrs = new Map();
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (mode === 'pause') { mode = 'play'; return; }
+  if (mode !== 'play') return;
+  if (Math.hypot(e.clientX - pauseBtn.x, e.clientY - pauseBtn.y) < pauseBtn.r + 10) { mode = 'pause'; return; }
+  if (Math.hypot(e.clientX - btn.x, e.clientY - btn.y) < btn.r + 12) { push(); return; }
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, used: false });
+});
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p || p.used) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (dy < -28 && Math.abs(dy) > Math.abs(dx)) { p.used = true; jump(); }
+  else if (Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy)) { p.used = true; move(dx > 0 ? 1 : -1); }
+});
+function ptrEnd(e) {
+  const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  if (!p || p.used) return;
+  const x = p.x;
+  if (x < W / 3) move(-1); else if (x > W * 2 / 3) move(1); else jump();
+}
+cv.addEventListener('pointerup', ptrEnd);
+cv.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  const k = e.key;
+  if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
+  if (mode === 'pause') { mode = 'play'; return; }
+  if (mode !== 'play' || e.repeat) return;
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') move(-1);
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D' || k === 'в' || k === 'В') move(1);
+  else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === 'ц' || k === 'Ц') jump();
+  else if (k === ' ') push();
+  else if (k === 'Escape' || k === 'p' || k === 'P') mode = 'pause';
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') mode = 'pause'; });
+window.addEventListener('blur', () => { if (mode === 'play') mode = 'pause'; });
+
+/* ---------- экраны ---------- */
+const $ = id => document.getElementById(id);
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
+function fillBar(bId, gId, tt) { const sum = tt.boys + tt.girls || 1; $(bId).style.width = (tt.boys / sum * 100) + '%'; $(gId).style.width = (tt.girls / sum * 100) + '%'; }
+
+function openTeamScreen() {
+  mode = 'menu'; G = null;
+  const tt = TeamScore.totals();
+  $('tBoys').textContent = 'сегодня ' + fmt(tt.boys) + ' эт.';
+  $('tGirls').textContent = 'сегодня ' + fmt(tt.girls) + ' эт.';
+  fillBar('barB0', 'barG0', tt);
+  for (const b of document.querySelectorAll('.team')) b.classList.toggle('sel', b.dataset.team === team);
+  show('scrTeam');
+}
+for (const b of document.querySelectorAll('.team')) {
+  const c = b.querySelector('canvas').getContext('2d');
+  drawFigure(c, 96, 172, 150, b.dataset.team, { armUp: true });
+  b.addEventListener('click', () => { team = b.dataset.team; store.set('team', team); openHow(); });
+}
+function openHow() {
+  $('howText').innerHTML = coarse
+    ? 'Тап слева/справа — шаг, по центру или свайп вверх — прыжок.<br>«Толчок» сбивает соперников рядом. Попался — летишь на 3 этажа вниз, жизней 3.'
+    : '← → — шаг в сторону, ↑ — прыжок на ступень выше.<br>Пробел — толчок, сбивает соперников рядом. Попался — летишь на 3 этажа вниз, жизней 3.';
+  show('scrHow');
+}
+$('goBtn').onclick = startRun;
+$('backTeam').onclick = openTeamScreen;
+$('againBtn').onclick = startRun;
+$('teamBtn').onclick = openTeamScreen;
+$('inviteBtn').onclick = () => $('modal').classList.add('on');
+$('modalOk').onclick = () => $('modal').classList.remove('on');
+
+function startRun() {
+  if (!team) { openTeamScreen(); return; }
+  newRun(); show(''); mode = 'play'; last = performance.now();
+}
+
+let lastShare = '';
+function endRun() {
+  mode = 'over';
+  const n = G.best;
+  const best = Math.max(n, G.prevBest); store.set('best', best);
+  TeamScore.add(team, n);
+  const tt = TeamScore.totals();
+  const she = team === 'girls';
+  $('rFloors').innerHTML = 'Ты ' + (she ? 'поднялась' : 'поднялся') + ' на <span class="num">' + n + '</span> ' + floorsWord(n);
+  $('rBest').textContent = n > G.prevBest && G.prevBest > 0 ? 'Новый рекорд!' : 'Рекорд: ' + best + ' ' + floorsWord(best) + (G.knocked ? ' · сбито соперников: ' + G.knocked : '');
+  $('rTeam').innerHTML = 'Твоя команда за сегодня: <span class="num">' + fmt(tt[team]) + '</span> ' + floorsWord(tt[team]);
+  $('lB').textContent = 'Пацаны ' + fmt(tt.boys); $('lG').textContent = fmt(tt.girls) + ' Девчонки';
+  fillBar('barB1', 'barG1', tt);
+  const card = makeCard(n, tt);
+  $('card').src = card.toDataURL('image/png');
+  lastShare = shareText(n, tt);
+  show('scrOver');
+}
+
+function shareText(n, tt) {
+  const d = new Date();
+  const filled = clamp(Math.ceil(n / FLOORS_PER_STEP), 0, 10);
+  const sq = TEAMS[team].sq.repeat(filled) + '⬜'.repeat(10 - filled);
+  return 'Кто выше? ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '\n'
+    + 'Я за ' + TEAMS[team].who + ': ' + n + ' ' + floorsWord(n) + '\n'
+    + sq + '\n'
+    + 'Пацаны ' + tt.boys + ' — Девчонки ' + tt.girls;
+}
+
+/* Карточка результата (как у Wordle): картинка с этажами и командой. */
+function makeCard(n, tt) {
+  const S = 720, c = document.createElement('canvas'); c.width = S; c.height = S;
+  const x = c.getContext('2d'); const T = TEAMS[team];
+  const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#3a2a8c'); g.addColorStop(1, T.main);
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.fillStyle = '#ffd27a'; x.font = '900 64px system-ui, sans-serif'; x.fillText('КТО ВЫШЕ?', S / 2, 92);
+  const d = new Date();
+  x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '600 28px system-ui, sans-serif';
+  x.fillText('Пацаны против девчонок · ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1), S / 2, 136);
+  // ступенчатая пирамида: 10 ступеней, одна ступень = FLOORS_PER_STEP этажей
+  const filled = clamp(Math.ceil(n / FLOORS_PER_STEP), 0, 10);
+  const stepH = 30, baseW = 440, y0 = 520;
+  for (let i = 0; i < 10; i++) {
+    const w = baseW - i * 40, yy = y0 - i * stepH;
+    x.fillStyle = i < filled ? T.light : 'rgba(255,255,255,.14)';
+    x.fillRect(S / 2 - w / 2, yy - stepH + 3, w, stepH - 3);
+    if (i < filled) { x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(S / 2 - w / 2, yy - 6, w, 3); }
+  }
+  drawFigure(x, S / 2, y0 - Math.max(filled, 0) * stepH + 2, 70, team, { armUp: true });
+  x.fillStyle = '#fff'; x.font = '900 72px system-ui, sans-serif'; x.textAlign = 'left';
+  const num = String(n); const nw = x.measureText(num).width;
+  x.font = '700 34px system-ui, sans-serif'; const word = ' ' + floorsWord(n); const ww = x.measureText(word).width;
+  const sx = S / 2 - (nw + ww) / 2;
+  x.font = '900 72px system-ui, sans-serif'; x.fillText(num, sx, 612);
+  x.font = '700 34px system-ui, sans-serif'; x.fillText(word, sx + nw, 612);
+  x.textAlign = 'center'; x.font = '700 28px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.92)';
+  x.fillText('Команда «' + T.name + '» за сегодня: ' + fmt(tt[team]) + ' эт.', S / 2, 662);
+  const sum = tt.boys + tt.girls || 1, bw = 520, bx = S / 2 - bw / 2;
+  x.fillStyle = '#fff'; x.fillRect(bx - 4, 680, bw + 8, 22);
+  x.fillStyle = TEAMS.boys.main; x.fillRect(bx, 684, bw * tt.boys / sum, 14);
+  x.fillStyle = TEAMS.girls.main; x.fillRect(bx + bw * tt.boys / sum, 684, bw * tt.girls / sum, 14);
+  return c;
+}
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1600); }
+$('copyBtn').onclick = async () => {
+  try { await navigator.clipboard.writeText(lastShare); toast('Текст скопирован'); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = lastShare; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (err) {}
+    ta.remove(); toast(ok ? 'Текст скопирован' : 'Не получилось скопировать');
+  }
+};
+$('saveBtn').onclick = () => { const a = document.createElement('a'); a.href = $('card').src; a.download = 'kto-vyshe.png'; document.body.appendChild(a); a.click(); a.remove(); };
+
+/* Хук для автопроверки (Playwright). В релизной версии убрать. */
+window.KV = { get mode() { return mode; }, get G() { return G; }, move, jump, push, startRun, setTeam(t) { team = t; } };
+
+openTeamScreen();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
